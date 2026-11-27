@@ -1,0 +1,3 @@
+// The VST3 module's icon, the same drawing the standalone and the editor
+// header use. Resource id 1 is the first icon; the manifest keeps id 2.
+1 ICON "breathline.ico"
