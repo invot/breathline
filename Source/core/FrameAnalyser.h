@@ -23,7 +23,7 @@ struct FrameFeatures
     float voicedness = 0.0f;   // normalised autocorrelation peak, 0.05 breath .. 0.9 vowel
 };
 
-/** Turns a 1024-sample window into FrameFeatures. JUCE-free. */
+/** Turns a ~21 ms window into FrameFeatures. JUCE-free. */
 class FrameAnalyser
 {
 public:
@@ -32,7 +32,8 @@ public:
 
     FrameFeatures analyse (const float* samples, int numSamples);
 
-    /** Samples per analysis window; the caller keeps at least this many. */
+    /** Samples per analysis window (about 21 ms, so it grows with the sample
+        rate); the caller keeps at least this many. */
     int frameSize() const noexcept { return fftSize; }
 
 private:

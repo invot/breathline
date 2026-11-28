@@ -20,6 +20,11 @@ void FrameAnalyser::prepare (double sampleRate)
 {
     sr = sampleRate > 0.0 ? sampleRate : 48000.0;
 
+    // Keep the window about 21 ms long at every rate: 1024 samples at 44.1 and
+    // 48 kHz, 2048 at 88.2 and 96, 4096 at 176.4 and 192. A fixed 1024 would
+    // shrink to 5 ms at 192 kHz, too short to hold even one period of a low
+    // voice, and the voicing gate below would silently stop working.
+    order = 10 + std::clamp ((int) std::lround (std::log2 (sr / 48000.0)), 0, 2);
     fftSize = 1 << order;
     fft.prepare (order);
 

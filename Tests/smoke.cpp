@@ -228,6 +228,20 @@ int main()
                 check (savePng (*editor, dir.getChildFile ("breathline-removed.png")),
                        "wrote breathline-removed.png");
 
+                // Optional review shot: the smallest window, listening to the
+                // original. Not written by default, so docs/ stays as it is.
+                if (juce::SystemStats::getEnvironmentVariable ("BL_SNAPSHOT_EXTRA", {}).isNotEmpty())
+                {
+                    listen->setValueNotifyingHost (listen->convertTo0to1 (2.0f));
+                    editor->setSize (980, 600);
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
+
+                    check (savePng (*editor, dir.getChildFile ("breathline-compact.png")),
+                           "wrote breathline-compact.png");
+
+                    editor->setSize (1120, 660);
+                }
+
                 listen->setValueNotifyingHost (listen->convertTo0to1 (0.0f));
             }
 

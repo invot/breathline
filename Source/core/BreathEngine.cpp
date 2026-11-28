@@ -151,9 +151,14 @@ void BreathEngine::process (float* left, float* right, int numSamples,
     fadeSamples = std::max (1, (int) std::lround (s.smoothMs * 0.001 * sr));
     currentReductionDb = std::min (0.0f, s.reductionDb);
 
-    const float resultTarget   = monitor == MonitorMode::result ? 1.0f : 0.0f;
-    const float removedTarget  = monitor == MonitorMode::removed ? 1.0f : 0.0f;
-    const float originalTarget = monitor == MonitorMode::original ? 1.0f : 0.0f;
+    // Bypass always means the untouched input, whatever the listen switch says:
+    // otherwise bypassing while listening to Removed would play silence. It
+    // goes through the same 15 ms crossfade, so toggling it never clicks.
+    const MonitorMode heard = bypass ? MonitorMode::original : monitor;
+
+    const float resultTarget   = heard == MonitorMode::result ? 1.0f : 0.0f;
+    const float removedTarget  = heard == MonitorMode::removed ? 1.0f : 0.0f;
+    const float originalTarget = heard == MonitorMode::original ? 1.0f : 0.0f;
 
     float inPeak = 0.0f, outPeak = 0.0f;
     const int ringSize = (int) levelRing.size();
@@ -486,10 +491,17 @@ void BreathEngine::pushDisplay (float levelDb, float gain)
 
 bool BreathEngine::popDisplay (DisplayPoint& out)
 {
-    const std::uint32_t read = displayRead.load (std::memory_order_relaxed);
+    std::uint32_t read = displayRead.load (std::memory_order_relaxed);
+    const std::uint32_t write = displayWrite.load (std::memory_order_acquire);
 
-    if (read == displayWrite.load (std::memory_order_acquire))
+    if (read == write)
         return false;
+
+    // While no editor is open nothing drains the ring, and the writer laps the
+    // reader. Skip to the oldest point still held instead of replaying slots
+    // that have been overwritten out of order.
+    if (write - read > (std::uint32_t) kDisplayCapacity)
+        read = write - (std::uint32_t) kDisplayCapacity;
 
     out = display[read & kDisplayMask];
     displayRead.store (read + 1, std::memory_order_release);

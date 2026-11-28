@@ -1,6 +1,7 @@
 #include "PluginEditor.h"
 #include "ui/Logo.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace bl
@@ -33,7 +34,8 @@ BreathlineEditor::BreathlineEditor (BreathlineProcessor& p)
 
     bypassButton.setClickingTogglesState (true);
     bypassButton.setColour (juce::TextButton::buttonOnColourId, ui::pal::pink);
-    bypassButton.setTooltip ("Bypass, still latency compensated");
+    bypassButton.setTooltip ("Plays the untouched input, whatever Listen is set to. "
+                             "Still delayed by the same amount, so it stays in time.");
     bypassAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
         processor.apvts, paramId (Param::Bypass), bypassButton);
 
@@ -75,14 +77,24 @@ void BreathlineEditor::timerCallback()
 {
     DisplayPoint point;
     bool added = false;
+    float lowestGain = 1.0f;
 
     while (processor.drainDisplay (point))
     {
         graph.push (point);
+        lowestGain = std::min (lowestGain, point.gain);
         added = true;
     }
 
-    meter.setLevels (processor.inputMeter(), processor.outputMeter());
+    // Gain reduction for the header: the deepest cut heard since the last tick,
+    // held briefly and released over about a quarter second.
+    const float tickDb = juce::Decibels::gainToDecibels (lowestGain, -60.0f);
+    shownReductionDb = std::min (tickDb, shownReductionDb * 0.85f);
+
+    if (shownReductionDb > -0.05f)
+        shownReductionDb = 0.0f;
+
+    meter.setLevels (processor.inputMeter(), processor.outputMeter(), shownReductionDb);
     graph.setPointsPerSecond (processor.displayRate());
 
     const int listen = (int) std::lround (processor.apvts
@@ -112,11 +124,15 @@ void BreathlineEditor::paint (juce::Graphics& g)
     g.drawText ("breathline", (int) logo.getRight() + 10, (int) logo.getY() - 2, 160, 20,
                 juce::Justification::centredLeft, false);
 
+    // Stops short of the listen switch, so a narrow window never overlaps them.
+    const int subX = (int) logo.getRight() + 11;
+    const int subW = juce::jmax (0, monitorSwitch.getX() - 12 - subX);
+
     g.setColour (ui::pal::dim);
-    g.setFont (ui::uiFont (9.0f));
-    g.drawText (juce::String ("inhale control") + ui::sep() + latencyText,
-                (int) logo.getRight() + 11, (int) logo.getY() + 18, 260, 12,
-                juce::Justification::centredLeft, false);
+    g.setFont (ui::uiFont (11.0f));
+    g.drawFittedText (juce::String ("inhale control") + ui::sep() + latencyText,
+                      subX, (int) logo.getY() + 18, subW, 14,
+                      juce::Justification::centredLeft, 1, 0.9f);
 }
 
 void BreathlineEditor::resized()
@@ -124,7 +140,7 @@ void BreathlineEditor::resized()
     auto b = getLocalBounds().reduced (14, 0);
 
     b.removeFromTop (10);
-    headerArea = b.removeFromTop (54);
+    headerArea = b.removeFromTop (58);
     b.removeFromTop (12);
     b.removeFromBottom (14);
 
@@ -149,10 +165,10 @@ void BreathlineEditor::resized()
     auto h = headerArea.reduced (12, 0);
     bypassButton.setBounds (h.removeFromRight (78).withSizeKeepingCentre (78, 30));
     h.removeFromRight (8);
-    meter.setBounds (h.removeFromRight (110).withSizeKeepingCentre (110, 24));
+    meter.setBounds (h.removeFromRight (130).withSizeKeepingCentre (130, 42));
     h.removeFromRight (16);
 
-    monitorSwitch.setBounds (headerArea.withSizeKeepingCentre (330, 32));
+    monitorSwitch.setBounds (headerArea.withSizeKeepingCentre (360, 34));
 }
 
 } // namespace bl

@@ -10,6 +10,16 @@ namespace
 {
     constexpr float kWindowSeconds = 6.0f;
 
+    /** The gain lane spans the whole Reduction range, in dB, so a -15 dB cut
+        sits half way down and a -30 dB one at the bottom. A linear gain scale
+        would squash everything past -10 dB into the last few pixels. */
+    constexpr float kLaneRangeDb = 30.0f;
+
+    float laneY (juce::Rectangle<float> lane, float gainDb)
+    {
+        return lane.getY() + juce::jlimit (0.0f, 1.0f, -gainDb / kLaneRangeDb) * (lane.getHeight() - 2.0f);
+    }
+
     juce::String monitorLabel (int mode)
     {
         switch (mode)
@@ -65,7 +75,7 @@ void BreathGraph::paint (juce::Graphics& g)
     g.fillEllipse (header.getX(), header.getY() + 15.0f, 6.0f, 6.0f);
 
     g.setColour (pal::text);
-    g.setFont (uiFont (10.5f, true));
+    g.setFont (uiFont (12.0f, true));
     g.drawText ("INHALE MAP", (int) header.getX() + 13, (int) header.getY() + 8, 140, 20,
                 juce::Justification::centredLeft, false);
 
@@ -78,10 +88,10 @@ void BreathGraph::paint (juce::Graphics& g)
                 + sep() + juce::String (shownRemoved, 1) + " s taken out";
 
     if (const auto monitor = monitorLabel (shownMonitor); monitor.isNotEmpty())
-        summary = monitor + "  " + sep() + summary;
+        summary = monitor + sep() + summary;
 
     g.setColour (shownMonitor == 1 ? pal::amber : pal::dim);
-    g.setFont (uiFont (9.0f, shownMonitor != 0));
+    g.setFont (uiFont (11.5f, shownMonitor != 0));
     g.drawText (summary, header.withTrimmedLeft (150), juce::Justification::centredRight, false);
 
     auto plot = r.reduced (16.0f, 0.0f).withTrimmedTop (40.0f).withTrimmedBottom (26.0f);
@@ -89,7 +99,7 @@ void BreathGraph::paint (juce::Graphics& g)
     if (plot.getHeight() < 30.0f)
         return;
 
-    auto caption = plot.removeFromBottom (12.0f);
+    auto caption = plot.removeFromBottom (16.0f);
     const float waveH = plot.getHeight() * 0.70f;
     const float laneH = plot.getHeight() - waveH - 8.0f;
 
@@ -109,12 +119,12 @@ void BreathGraph::paint (juce::Graphics& g)
         g.drawVerticalLine ((int) std::round (x), plot.getY() + 4.0f, plot.getBottom() - 4.0f);
     }
 
-    g.setColour (pal::dim.withAlpha (0.55f));
-    g.setFont (uiFont (7.5f));
-    g.drawText (juce::String ((int) kWindowSeconds) + " s ago", (int) plot.getX() + 6, (int) plot.getBottom() - 12, 80, 10,
+    // Time axis, under the plot rather than over the gain lane.
+    g.setColour (pal::dim.withAlpha (0.8f));
+    g.setFont (uiFont (9.5f));
+    g.drawText (juce::String ((int) kWindowSeconds) + " s ago", caption.withTrimmedLeft (4.0f),
                 juce::Justification::centredLeft, false);
-    g.drawText ("now", (int) plot.getRight() - 40, (int) plot.getBottom() - 12, 34, 10,
-                juce::Justification::centredRight, false);
+    g.drawText ("now", caption.withTrimmedRight (4.0f), juce::Justification::centredRight, false);
 
     const int visible = juce::jlimit (1, juce::jmax (1, (int) points.size()),
                                       (int) std::lround (pointsPerSecond * kWindowSeconds));
@@ -124,7 +134,7 @@ void BreathGraph::paint (juce::Graphics& g)
     if ((int) points.size() - first < 4)
     {
         g.setColour (pal::dim.withAlpha (0.7f));
-        g.setFont (uiFont (11.0f));
+        g.setFont (uiFont (13.0f));
         g.drawText ("Play the vocal and the breaths it finds appear here",
                     wave.toNearestInt(), juce::Justification::centred, false);
         return;
@@ -196,7 +206,7 @@ void BreathGraph::paint (juce::Graphics& g)
         g.setColour (breath ? pal::amber : pal::text.withAlpha (0.28f));
         g.fillRect (px, centreY - h, 1.0f, h * 2.0f);
 
-        const float y = lane.getY() + (1.0f - gain) * (lane.getHeight() - 4.0f);
+        const float y = laneY (lane, 20.0f * std::log10 (std::max (gain, 1.0e-3f)));
 
         if (! started)
         {
@@ -224,40 +234,52 @@ void BreathGraph::paint (juce::Graphics& g)
         g.strokePath (gainLine, juce::PathStrokeType (1.4f));
     }
 
-    // The lane's own 0 dB reference, dotted so it never reads as a detection.
+    // The lane's references, dotted so they never read as a detection: 0 dB at
+    // the top, and the Reduction setting, which is the deepest any cut goes
+    // (a borderline breath is cut less).
     {
-        g.setColour (pal::stroke);
         const float dashes[] = { 2.0f, 4.0f };
-        g.drawDashedLine ({ lane.getX(), lane.getY(), lane.getRight(), lane.getY() }, dashes, 2, 1.0f);
-    }
+        const float setY = laneY (lane, shownReduction);
 
-    g.setColour (pal::dim.withAlpha (0.8f));
-    g.setFont (uiFont (7.5f, true));
-    g.drawText ("GAIN TAKEN" + sep() + "UP TO " + juce::String (std::abs (shownReduction), 1) + " dB",
-                caption.toNearestInt(), juce::Justification::centredLeft, false);
+        g.setColour (pal::stroke);
+        g.drawDashedLine ({ lane.getX(), lane.getY(), lane.getRight(), lane.getY() }, dashes, 2, 1.0f);
+
+        g.setFont (uiFont (9.5f));
+
+        if (shownReduction < -0.5f && lane.getHeight() > 30.0f)
+        {
+            g.setColour (pal::amber.withAlpha (0.45f));
+            g.drawDashedLine ({ lane.getX(), setY, lane.getRight(), setY }, dashes, 2, 1.0f);
+
+            g.setColour (pal::amber.withAlpha (0.85f));
+            const float labelY = juce::jmin (setY + 1.0f, lane.getBottom() - 12.0f);
+            g.drawText (juce::String (shownReduction, 1) + " dB set",
+                        juce::Rectangle<float> (lane.getX() + 4.0f, labelY, 90.0f, 12.0f),
+                        juce::Justification::centredLeft, false);
+        }
+    }
 
     // Legend.
     auto legend = r.reduced (18.0f, 0.0f).removeFromBottom (22.0f);
     const float chipY = legend.getCentreY();
 
-    g.setColour (pal::text.withAlpha (0.30f));
-    g.fillRect (legend.getX(), chipY - 3.0f, 12.0f, 6.0f);
-    g.setColour (pal::dim);
-    g.setFont (uiFont (8.0f));
-    g.drawText ("vocal", (int) legend.getX() + 17, (int) legend.getY() + 6, 60, 12,
-                juce::Justification::centredLeft, false);
+    const juce::String labels[] = { "vocal", "inhale found", "gain taken (0 to -30 dB)" };
+    const juce::Colour chips[] = { pal::text.withAlpha (0.30f), pal::amber.withAlpha (0.85f),
+                                   pal::amber.withAlpha (0.5f) };
+    const float widths[] = { 52.0f, 98.0f, 170.0f };
 
-    g.setColour (pal::amber.withAlpha (0.85f));
-    g.fillRect (legend.getX() + 76.0f, chipY - 3.0f, 12.0f, 6.0f);
-    g.setColour (pal::dim);
-    g.drawText ("inhale found", (int) legend.getX() + 93, (int) legend.getY() + 6, 110, 12,
-                juce::Justification::centredLeft, false);
+    g.setFont (uiFont (10.0f));
+    float lx = legend.getX();
 
-    g.setColour (pal::amber.withAlpha (0.5f));
-    g.fillRect (legend.getX() + 210.0f, chipY - 3.0f, 12.0f, 6.0f);
-    g.setColour (pal::dim);
-    g.drawText ("gain taken", (int) legend.getX() + 227, (int) legend.getY() + 6, 110, 12,
-                juce::Justification::centredLeft, false);
+    for (int i = 0; i < 3; ++i)
+    {
+        g.setColour (chips[i]);
+        g.fillRect (lx, chipY - 3.0f, 12.0f, 6.0f);
+        g.setColour (pal::dim);
+        g.drawText (labels[i], juce::Rectangle<float> (lx + 17.0f, chipY - 7.0f, widths[i], 14.0f),
+                    juce::Justification::centredLeft, false);
+        lx += 17.0f + widths[i] + 12.0f;
+    }
 }
 
 } // namespace bl::ui

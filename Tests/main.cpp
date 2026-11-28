@@ -512,6 +512,61 @@ int main()
                "the removed monitor is driven by the same detections");
     }
 
+    // ---- bypass while listening to what was removed -------------------------
+    {
+        // Bypass means "the input", whatever the listen switch says. Listening
+        // to the removed signal must not turn bypass into silence.
+        const auto bypassedRemoved = run (take, 0.58f, true, bl::MonitorMode::removed, true);
+
+        float worst = 0.0f;
+
+        for (size_t i = (size_t) bypassedRemoved.latency + (size_t) (0.2 * kSr); i < take.l.size(); ++i)
+            worst = std::max (worst, std::abs (bypassedRemoved.out[i] - take.l[i - (size_t) bypassedRemoved.latency]));
+
+        std::fprintf (stderr, "        bypass with Removed selected, worst difference %.3e\n", worst);
+        check (worst < 1.0e-6f, "bypass plays the input even when Removed is selected");
+    }
+
+    // ---- the voicing gate at every common sample rate ----------------------
+    {
+        // The voicing measurement is the hard gate that keeps sung notes safe.
+        // It has to work at high sample rates too, not only at 44.1 / 48 kHz.
+        bool allVoiced = true, allNoise = true;
+
+        for (const double rate : { 44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0 })
+        {
+            bl::FrameAnalyser analyser;
+            analyser.prepare (rate);
+
+            std::vector<float> tone (16384, 0.0f), noise (16384, 0.0f);
+            Rng rng;
+
+            for (size_t i = 0; i < tone.size(); ++i)
+            {
+                const double ph = 2.0 * 3.14159265358979 * 196.0 * (double) i / rate;
+                double s = 0.0;
+
+                for (int h = 1; h <= 6; ++h)
+                    s += std::sin (ph * h) / (double) h;
+
+                tone[i] = (float) (0.2 * s);
+                noise[i] = 0.2f * rng.next();
+            }
+
+            const auto voiced = analyser.analyse (tone.data(), (int) tone.size());
+            const auto hiss = analyser.analyse (noise.data(), (int) noise.size());
+
+            std::fprintf (stderr, "        %6.1f kHz: tone voicedness %.2f, noise %.2f\n",
+                          rate / 1000.0, voiced.voicedness, hiss.voicedness);
+
+            allVoiced = allVoiced && voiced.valid && voiced.voicedness > 0.8f;
+            allNoise = allNoise && hiss.valid && hiss.voicedness < 0.5f;
+        }
+
+        check (allVoiced, "a sung note reads as voiced at 44.1 to 192 kHz");
+        check (allNoise, "noise reads as unvoiced at 44.1 to 192 kHz");
+    }
+
     // ---- no signal, no noise ------------------------------------------------
     {
         Signal silence (3.0);

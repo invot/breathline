@@ -15,9 +15,12 @@ Built with JUCE 8.0.6, VST3 and standalone for Windows.
 
 ## The interface
 
-- **Header.** The **Listen** switch (Result / Removed / Original), the input and
-  output meters, and **Bypass**. The line under the name shows the reported
-  delay compensation and the sample rate.
+- **Header.** The **Listen** switch (Result / Removed / Original), the meters,
+  and **Bypass**. The meters show input and output peak level and **GR**, the
+  gain being taken from the inhale you are hearing (0 to -30 dB). Bypass always
+  plays the untouched input, whatever Listen is set to, still delayed so it
+  stays in time. The line under the name shows the reported delay compensation
+  and the sample rate.
 - **Three controls.**
   - **Reduction** — how far an inhale is pulled down at its peak, -30 to 0 dB.
   - **Tolerance** — how eagerly the detector looks. It is set at 58 % by
@@ -31,9 +34,12 @@ Built with JUCE 8.0.6, VST3 and standalone for Windows.
   mid-phrase, between two words.
 - **Inhale map.** The last six seconds of the vocal, scrolling with what you
   hear: the waveform, an amber band over every region the detector called an
-  inhale, and a lane underneath showing how much gain was taken and where. The
-  header of the map counts what it has found and how many seconds it removed.
-  Double-click any knob to return it to its default.
+  inhale, and a lane underneath showing how much gain was taken and where, in
+  dB from 0 at the top to -30 at the bottom. A dashed amber line marks the
+  Reduction setting; a borderline breath is cut less than that. The header of
+  the map counts what it has found and how many seconds it removed.
+  Drag or scroll a knob to change it; double-click (or alt-click) to return it
+  to its default.
 
 | | |
 |:---:|:---:|
@@ -135,15 +141,19 @@ checks that:
   untouched;
 - Between phrases off catches a breath with no gap before it, and on rejects it;
 - Result + Removed equals the input sample for sample, Original and Bypass are the
-  latency-matched input, and the removed monitor uses the same detections;
+  latency-matched input (Bypass even while Removed is selected), and the
+  removed monitor uses the same detections;
+- the voicing gate that protects sung notes works at 44.1 to 192 kHz: the
+  analysis window grows with the sample rate so it always spans about 21 ms;
 - digital silence produces nothing.
 
 `BreathlineSmoke` runs the real processor and editor: 120 ms latency reported to
 the host, a take finding four breaths, bypass equal to the delayed input, state
 round-tripping, and it writes the two screenshots above.
 
-Not checked here: a real DAW host scan/load, a live audio device, or sample rates
-other than 48 kHz. The VST3 is unsigned, so Windows may warn on first load.
+Not checked here: a real DAW host scan/load, a live audio device, or a full
+detection run at sample rates other than 48 kHz (only the voicing measurement is
+checked across rates). The VST3 is unsigned, so Windows may warn on first load.
 
 ## Layout
 
