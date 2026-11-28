@@ -15,7 +15,9 @@ namespace pal
     inline const juce::Colour stroke    { 0xff36363c };
     inline const juce::Colour text      { 0xffe8e8ec };
     inline const juce::Colour dim       { 0xff8c8c94 };
-    inline const juce::Colour teal      { 0xff4fd8c8 };
+    // The ioline brand colour, taken from Assets/icon.svg, so the accent and the
+    // mark read as one product.
+    inline const juce::Colour teal      { 0xff12d6c5 };
     inline const juce::Colour pink      { 0xffff8a9b };
     inline const juce::Colour purple    { 0xffa99bff };
     inline const juce::Colour yellow    { 0xfff3e3a6 };

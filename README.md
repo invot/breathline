@@ -19,7 +19,7 @@ Built with JUCE 8.0.6, VST3 and standalone for Windows.
   gain reduction, and global Bypass. Original and Bypass play the untouched input
   with the same reported latency.
 - **Inhale On/Off.** Enables the existing breath reduction stage and its four controls:
-  **Reduction** (-30 to 0 dB), **Tolerance** (0–100%), **Smooth** (5–120 ms), and
+  **Reduction** (-30 to 0 dB), **Tolerance** (0ï¿½100%), **Smooth** (5ï¿½120 ms), and
   **Between phrases** (only detect inhales after a silence gap).
 - **Exhale On/Off.** Enables the de-esser. **De-ess** sets the maximum high-frequency
   reduction (-18 to 0 dB; default -9 dB). Its detector compares energy above roughly
@@ -110,8 +110,10 @@ build/Breathline_artefacts/Release/VST3/breathline.vst3
 build/Breathline_artefacts/Release/Standalone/breathline.exe
 ```
 
-Both binaries carry the app icon. `Source/platform/breathline.ico` is drawn from
-the same bars as the editor header (`Source/ui/Logo.h`) by `Tools/IconGen.cpp` at
+Both binaries carry the app icon. `Assets/icon.svg` is the ioline brand mark, and
+its teal (`#12d6c5`) is the interface accent (`Source/ui/Theme.h`);
+`Source/ui/Logo.h` holds the same drawing for the editor header.
+`Source/platform/breathline.ico` is rendered from it by `Tools/IconGen.cpp` at
 every Windows icon size, and `win_icon.rc` / `dll_icon.rc` embed it in the
 standalone and the VST3. `./build.sh icon` redraws the `.ico` and the
 `docs/screenshots/icon.png` preview.

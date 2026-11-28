@@ -1,37 +1,15 @@
 #pragma once
 
-#include "Theme.h"
-
-#include <cmath>
+#include <juce_gui_basics/juce_gui_basics.h>
 
 namespace bl::ui
 {
-
-/** The mark: four bars swelling up and away, an inhale read as a level ramp.
-    Geometry is relative to a 30 px tile, so the header mark and anything larger
-    stay the same drawing. */
-inline void drawLogoMark (juce::Graphics& g, juce::Rectangle<float> tile)
+// Approved ioline mark, matching Assets/icon.svg. Parsed once for all paint calls.
+inline void drawLogoMark (juce::Graphics& g, juce::Rectangle<float> bounds)
 {
-    const float s = tile.getWidth() / 30.0f;
-
-    g.setColour (pal::panelSoft);
-    g.fillRoundedRectangle (tile, 8.0f * s);
-
-    g.setColour (pal::teal.withAlpha (0.8f));
-    g.drawRoundedRectangle (tile, 8.0f * s, 1.2f * s);
-
-    const float heights[] = { 7.0f, 13.0f, 18.0f, 11.0f };
-    const float alphas[]  = { 0.55f, 0.8f, 1.0f, 0.7f };
-
-    for (int i = 0; i < 4; ++i)
-    {
-        const float x = tile.getX() + (7.0f + (float) i * 4.6f) * s;
-        const float h = heights[i] * s;
-        const float cy = tile.getCentreY() + 2.0f * s;
-
-        g.setColour (pal::teal.withAlpha (alphas[i]));
-        g.fillRoundedRectangle (x, cy - h * 0.5f, 2.4f * s, h, 1.2f * s);
-    }
+    static constexpr char svg[] = R"ioline(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 30" color="#12d6c5" role="img" aria-label="breathline"><rect x=".6" y=".6" width="28.8" height="28.8" rx="8" fill="#26262a" stroke="#12d6c5" stroke-opacity=".85" stroke-width="1.2"/><g fill="none" stroke="#12d6c5" stroke-width="1.6" stroke-linecap="round"><path d="M5.5 15h15.4a3.7 3.7 0 1 0-3.5-2.5"/><path transform="translate(1 -2.5)" d="M13.1 20.3a3.05 3.05 0 1 1-1.6 2.7"/></g></svg>)ioline";
+    static const auto drawable = juce::Drawable::createFromImageData (svg, sizeof (svg) - 1);
+    if (drawable != nullptr)
+        drawable->drawWithin (g, bounds, juce::RectanglePlacement::stretchToFit, 1.0f);
 }
-
 } // namespace bl::ui

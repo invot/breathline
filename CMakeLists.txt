@@ -32,7 +32,13 @@ endif()
 if (EXISTS "${BL_JUCE_DIR}/CMakeLists.txt")
     add_subdirectory("${BL_JUCE_DIR}" "${CMAKE_BINARY_DIR}/juce" EXCLUDE_FROM_ALL)
 
+    if(APPLE)
+        set(IOLINE_ICON_ARGS
+            ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Assets/icon-1024.png"
+            ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/Assets/icon-256.png")
+    endif()
     juce_add_plugin(Breathline
+        ${IOLINE_ICON_ARGS}
         COMPANY_NAME              "Cdbx"
         BUNDLE_ID                 "com.codebuff.breathline"
         PLUGIN_MANUFACTURER_CODE  Cdbx
@@ -94,6 +100,14 @@ if (EXISTS "${BL_JUCE_DIR}/CMakeLists.txt")
             Source/platform/dll_manifest.rc
             Source/platform/dll_icon.rc
             PROPERTIES COMPILE_FLAGS "--include-dir=${CMAKE_CURRENT_SOURCE_DIR}/Source/platform")
+
+        # The .rc files name breathline.ico, which CMake cannot see inside them,
+        # so without this ./build.sh icon would leave the previously linked icon
+        # in both binaries.
+        set_source_files_properties(
+            Source/platform/win_icon.rc
+            Source/platform/dll_icon.rc
+            PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Source/platform/breathline.ico")
     endif()
 
     if (NOT MSVC)
