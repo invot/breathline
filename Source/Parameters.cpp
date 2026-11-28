@@ -20,7 +20,10 @@ namespace
         { "smooth",    "Smooth",           F, 5, 120, 30, 1, "ms", 0 },
         { "gapsOnly",  "Between phrases",  B, 0, 1, 1, 1, "", 0 },
         { "listen",    "Listen",           C, 0, 2, 0, 1, "", 0,
-          { "Result", "Removed", "Original" } }
+          { "Result", "Removed", "Original" } },
+        { "inhaleEnabled", "Inhale", B, 0, 1, 1, 1, "", 0 },
+        { "exhaleEnabled", "Exhale", B, 0, 1, 0, 1, "", 0 },
+        { "exhaleReduction", "De-ess", F, -18, 0, -9, 1, "dB", 1 }
     };
 
     static_assert (std::size (defs) == (size_t) Param::Count, "parameter table size");

@@ -185,6 +185,34 @@ int main()
 
     proc.prepareToPlay (kSr, 512);
 
+    {
+        const auto set = [&] (const char* id, float value)
+        {
+            auto* p = proc.apvts.getParameter (id);
+            p->setValueNotifyingHost (p->convertTo0to1 (value));
+        };
+        const auto value = [&] (const char* id) { return proc.apvts.getRawParameterValue (id)->load(); };
+        check (value ("inhaleEnabled") > 0.5f && value ("exhaleEnabled") < 0.5f,
+               "new stage defaults retain the original sound");
+        set ("inhaleEnabled", 0); set ("exhaleEnabled", 1); set ("exhaleReduction", -12);
+        juce::MemoryBlock saved;
+        proc.getStateInformation (saved);
+        set ("inhaleEnabled", 1); set ("exhaleEnabled", 0); set ("exhaleReduction", -3);
+        proc.setStateInformation (saved.getData(), (int) saved.getSize());
+        check (value ("inhaleEnabled") < 0.5f && value ("exhaleEnabled") > 0.5f
+            && std::abs (value ("exhaleReduction") + 12) < 0.01f,
+               "independent switches and de-ess amount round-trip in session state");
+        auto legacy = proc.apvts.copyState();
+        for (const auto* id : { "inhaleEnabled", "exhaleEnabled", "exhaleReduction" })
+            legacy.removeChild (legacy.getChildWithProperty ("id", id), nullptr);
+        juce::MemoryBlock oldSession;
+        { juce::MemoryOutputStream stream (oldSession, false); legacy.writeToStream (stream); }
+        proc.setStateInformation (oldSession.getData(), (int) oldSession.getSize());
+        check (value ("inhaleEnabled") > 0.5f && value ("exhaleEnabled") < 0.5f
+            && std::abs (value ("exhaleReduction") + 9) < 0.01f,
+               "legacy sessions restore Inhale on and Exhale off after editing new controls");
+    }
+
     auto* editor = static_cast<bl::BreathlineEditor*> (proc.createEditor());
     check (editor != nullptr, "editor is created");
 
@@ -197,6 +225,34 @@ int main()
         juce::MessageManager::getInstance()->runDispatchLoopUntil (120);
 
         check (editor->getMonitorSwitch().getSelected() == 0, "opens listening to the result");
+
+        juce::TextButton* inhale = nullptr;
+        juce::TextButton* exhale = nullptr;
+        for (auto* child : editor->getChildren())
+            if (auto* button = dynamic_cast<juce::TextButton*> (child))
+            {
+                if (button->getButtonText().startsWith ("INHALE")) inhale = button;
+                if (button->getButtonText().startsWith ("EXHALE")) exhale = button;
+            }
+        check (inhale != nullptr && exhale != nullptr, "both stage switches are visible");
+        if (inhale != nullptr && exhale != nullptr)
+        {
+            exhale->triggerClick();
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+            check (proc.apvts.getRawParameterValue ("exhaleEnabled")->load() > 0.5f
+                && proc.apvts.getRawParameterValue ("inhaleEnabled")->load() > 0.5f,
+                   "Exhale switch enables de-essing without disabling Inhale");
+            inhale->triggerClick();
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+            check (proc.apvts.getRawParameterValue ("inhaleEnabled")->load() < 0.5f
+                && proc.apvts.getRawParameterValue ("exhaleEnabled")->load() > 0.5f,
+                   "Inhale switch disables only Inhale");
+            proc.apvts.getParameter ("inhaleEnabled")->setValueNotifyingHost (1);
+            proc.apvts.getParameter ("exhaleEnabled")->setValueNotifyingHost (0);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+            check (inhale->getToggleState() && ! exhale->getToggleState(),
+                   "stage switches follow host automation");
+        }
 
         const auto snapshotDir = juce::SystemStats::getEnvironmentVariable ("BL_SNAPSHOT_DIR", {});
 

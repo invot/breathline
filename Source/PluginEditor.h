@@ -9,7 +9,7 @@
 namespace bl
 {
 
-/** One page: a header with the listen switch and meters, four large controls,
+/** One page: a header with the listen switch and meters, independent Inhale and Exhale stages,
     and the live map of what the detector found. */
 class BreathlineEditor : public juce::AudioProcessorEditor,
                          private juce::Timer
@@ -33,6 +33,9 @@ private:
 
     ui::KnobTile reductionTile, toleranceTile, smoothTile;
     ui::ToggleTile gapsTile;
+    ui::KnobTile deEssTile;
+    juce::TextButton inhaleButton { "INHALE" }, exhaleButton { "EXHALE" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> inhaleAttachment, exhaleAttachment;
     ui::BreathGraph graph;
     ui::LevelMeter meter;
     ui::MonitorSwitch monitorSwitch;

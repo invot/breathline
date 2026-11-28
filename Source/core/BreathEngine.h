@@ -1,6 +1,7 @@
 #pragma once
 
 #include "FrameAnalyser.h"
+#include "DeEsser.h"
 
 #include <atomic>
 #include <cstdint>
@@ -21,6 +22,9 @@ constexpr int kMaxRegions = 64;
     engine works in. The processor builds one of these from the parameters. */
 struct BreathSettings
 {
+    bool inhaleEnabled = true;
+    bool exhaleEnabled = false;
+    float exhaleReductionDb = -9.0f;
     float reductionDb = -15.0f;
     float tolerance   = 0.58f;   // 0..1, higher finds more
     float smoothMs    = 30.0f;   // fade in/out
@@ -66,6 +70,7 @@ public:
     /** Display points per second (one per analysis hop). */
     float displayRate() const noexcept { return (float) (sr / (double) hop); }
 
+    float deEssGain() const noexcept { return exhaleGain.load (std::memory_order_relaxed); }
     float inputLevel() const noexcept  { return inMeter.load (std::memory_order_relaxed); }
     float outputLevel() const noexcept { return outMeter.load (std::memory_order_relaxed); }
     int   breathCount() const noexcept { return breaths.load (std::memory_order_relaxed); }
@@ -107,6 +112,9 @@ private:
     int delayMask = 0;
     long long writePos = 0;
 
+    DeEsser deEsser;
+    float inhaleMix = 1.0f;
+    std::atomic<float> exhaleGain { 1.0f };
     FrameAnalyser analyser;
     std::vector<float> hist;
     std::vector<float> hopBuf;

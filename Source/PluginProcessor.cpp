@@ -50,6 +50,9 @@ BreathSettings BreathlineProcessor::buildSettings() const
     };
 
     BreathSettings s;
+    s.inhaleEnabled = v (Param::InhaleEnabled) > 0.5f;
+    s.exhaleEnabled = v (Param::ExhaleEnabled) > 0.5f;
+    s.exhaleReductionDb = v (Param::ExhaleReduction);
     s.reductionDb = v (Param::Reduction);
     s.tolerance = v (Param::Tolerance) * 0.01f;
     s.smoothMs = v (Param::Smooth);
@@ -129,7 +132,20 @@ void BreathlineProcessor::setStateInformation (const void* data, int sizeInBytes
     auto tree = juce::ValueTree::readFromData (data, (size_t) sizeInBytes);
 
     if (tree.isValid() && tree.hasType (apvts.state.getType()))
+    {
+        // Sessions saved before the two stages existed retain their original sound.
+        for (const auto p : { Param::InhaleEnabled, Param::ExhaleEnabled, Param::ExhaleReduction })
+        {
+            if (! tree.getChildWithProperty ("id", paramId (p)).isValid())
+            {
+                juce::ValueTree parameter ("PARAM");
+                parameter.setProperty ("id", paramId (p), nullptr);
+                parameter.setProperty ("value", paramDef (p).def, nullptr);
+                tree.appendChild (parameter, nullptr);
+            }
+        }
         apvts.replaceState (tree);
+    }
 }
 
 } // namespace bl

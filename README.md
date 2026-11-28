@@ -1,13 +1,13 @@
 # breathline
 
-A VST3 and standalone plugin that finds the inhalations in a vocal track and
-rides their volume down, leaving everything else alone. It is not a de-esser and
-not a gate: a de-esser works on frequency and a gate works on level, while an
-inhale is a *noise-shaped event in a gap* and has to be recognised as one.
+A VST3 and standalone vocal plugin with two independently switchable stages:
+**Inhale** finds inhalations and smoothly rides their volume down; **Exhale** is a
+stereo-linked de-esser that softens harsh sibilants with a dynamic high shelf.
+Use either stage alone, both together, or turn both off.
 
-The whole point is confidence, so it has a **Listen** switch: play the result, or
-play only what was taken away, and hear for yourself that no word lost its
-consonant and no note lost its attack.
+The **Listen** switch plays the result, everything removed by both stages, or the
+original signal. Inhale starts on and Exhale starts off, preserving the sound of
+existing sessions. Stage switches and amounts are automatable and saved with the session.
 
 ![breathline, listening to the result](docs/screenshots/breathline.png)
 
@@ -15,38 +15,37 @@ Built with JUCE 8.0.6, VST3 and standalone for Windows.
 
 ## The interface
 
-- **Header.** The **Listen** switch (Result / Removed / Original), the meters,
-  and **Bypass**. The meters show input and output peak level and **GR**, the
-  gain being taken from the inhale you are hearing (0 to -30 dB). Bypass always
-  plays the untouched input, whatever Listen is set to, still delayed so it
-  stays in time. The line under the name shows the reported delay compensation
-  and the sample rate.
-- **Three controls.**
-  - **Reduction** — how far an inhale is pulled down at its peak, -30 to 0 dB.
-  - **Tolerance** — how eagerly the detector looks. It is set at 58 % by
-    default, which is the point where a normal take's breaths are all found and
-    consonants still are not. Turn it up for soft, breathy takes; down if a
-    fricative gets caught.
-  - **Smooth** — the fade at each end, 5 to 120 ms. This is what makes the
-    reduction a volume ride instead of a cut.
-- **Between phrases** — on by default. Only a noise event that follows a real gap
-  of silence can be an inhale. Switch it off to also reduce breaths taken
-  mid-phrase, between two words.
-- **Inhale map.** The last six seconds of the vocal, scrolling with what you
-  hear: the waveform, an amber band over every region the detector called an
-  inhale, and a lane underneath showing how much gain was taken and where, in
-  dB from 0 at the top to -30 at the bottom. A dashed amber line marks the
-  Reduction setting; a borderline breath is cut less than that. The header of
-  the map counts what it has found and how many seconds it removed.
-  Drag or scroll a knob to change it; double-click (or alt-click) to return it
+- **Header.** Result / Removed / Original listening modes, input/output peak meters,
+  gain reduction, and global Bypass. Original and Bypass play the untouched input
+  with the same reported latency.
+- **Inhale On/Off.** Enables the existing breath reduction stage and its four controls:
+  **Reduction** (-30 to 0 dB), **Tolerance** (0�100%), **Smooth** (5�120 ms), and
+  **Between phrases** (only detect inhales after a silence gap).
+- **Exhale On/Off.** Enables the de-esser. **De-ess** sets the maximum high-frequency
+  reduction (-18 to 0 dB; default -9 dB). Its detector compares energy above roughly
+  4.5 kHz with the full signal and follows sibilants with a fast attack and smooth
+  release. Both channels share the same reduction to preserve the stereo image.
+  It adds no latency beyond the existing Inhale lookahead.
+- **Inhale map.** Shows the last six seconds of audio with detected inhale regions
+  and their full-band gain reduction. The map and inhale statistics describe Inhale;
+  use Removed to hear what both stages take out.
+
+Drag or scroll a knob to change it; double-click (or alt-click) to return it
   to its default.
 
 | | |
 |:---:|:---:|
 | ![Listening to the result](docs/screenshots/breathline.png) | ![Listening to the removed signal](docs/screenshots/breathline-removed.png) |
-| **Result**: the vocal with its inhales ridden down | **Removed**: only the inhale signal, for checking nothing else went with it |
+| **Result**: the vocal with the enabled stages applied | **Removed**: everything taken out by the enabled stages |
 
-## How it decides
+## How Exhale works
+
+Exhale follows high-frequency energy and its share of the full signal. Only sufficiently
+loud, high-frequency-dominant material triggers reduction. A dynamic high shelf reduces
+sibilants while retaining low-frequency voice content. The controls fade smoothly when
+a stage is switched; both stages run before the shared listening and bypass controls.
+
+## How Inhale decides
 
 Every 2.7 ms the engine measures the vocal; every other hop it looks at the
 spectrum. An inhale has to look like one on four counts at once:
@@ -81,17 +80,12 @@ on the detected onset instead of wherever the detector finished.
 A breath that only just clears the threshold gets a shallower cut than an
 obvious one, so a borderline call is a gentle ride rather than a hole.
 
-## What it does not do
+## Processing notes
 
-- It reduces the *whole voice* during a breath, not a frequency band. That is
-  deliberate: an inhale is broadband, and a high-pass or a dynamic EQ leaves the
-  low half of it behind.
-- It works on one vocal at a time. On a full mix it will still find noise events,
-  but the gap and level rules are tuned for a vocal track or stem.
-- It does not learn, and it has no presets. There is one decision to make
-  (Tolerance) and one switch (Between phrases).
-- A very long, perfectly steady noise — a held "shhh", a noisy costume — can read
-  as one long breath. The Removed monitor makes that obvious in one listen.
+The detectors are tuned for an individual vocal track or stem. Inhale applies a
+full-band volume ride to a detected breath; Exhale applies frequency-selective
+reduction to sibilants. A very long, steady noise can still resemble an inhale.
+Use Removed to check what the two stages are taking away.
 
 ## Build
 
@@ -145,20 +139,26 @@ checks that:
   removed monitor uses the same detections;
 - the voicing gate that protects sung notes works at 44.1 to 192 kHz: the
   analysis window grows with the sample rate so it always spans about 21 ms;
-- digital silence produces nothing.
+- digital silence produces nothing;
+- the two stages work independently and together, and disabled Inhale does not
+  accumulate removal statistics;
+- Exhale reduces the sibilant band while preserving low-frequency voice content,
+  uses linked stereo processing, and returns to dry smoothly when disabled;
+- de-essing is checked at 44.1, 48, 96, and 192 kHz.
 
 `BreathlineSmoke` runs the real processor and editor: 120 ms latency reported to
 the host, a take finding four breaths, bypass equal to the delayed input, state
-round-tripping, and it writes the two screenshots above.
+round-tripping (including legacy sessions), independent stage switches and host
+automation, and it writes the two screenshots above.
 
 Not checked here: a real DAW host scan/load, a live audio device, or a full
-detection run at sample rates other than 48 kHz (only the voicing measurement is
+detection run at sample rates other than 48 kHz (voicing and de-essing are
 checked across rates). The VST3 is unsigned, so Windows may warn on first load.
 
 ## Layout
 
 ```
-Source/core/       JUCE-free engine: FFT, frame features, detector, gain ride, lookahead
+Source/core/       JUCE-free engine: FFT, frame features, detector, gain ride, de-esser, lookahead
 Source/ui/         Theme, widgets, logo, the inhale map
 Source/            Parameters, processor, editor
 Tests/             main.cpp (headless DSP checks), smoke.cpp (plugin + screenshots)

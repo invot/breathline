@@ -122,7 +122,7 @@ public:
     {
         knob.format = [p] (float v) { return formatParamValue (p, v); };
         knob.setDefault (paramDef (p).def);
-        knob.setFillFromEnd (p == Param::Reduction);
+        knob.setFillFromEnd (p == Param::Reduction || p == Param::ExhaleReduction);
         knob.setTooltip (juce::String (paramDef (p).name) + ": drag or scroll to change, "
                          "double-click to reset to " + formatParamValue (p, paramDef (p).def));
 

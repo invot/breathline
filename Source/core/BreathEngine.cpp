@@ -55,6 +55,7 @@ void BreathEngine::prepare (double newSampleRate, int maxBlockSize)
     delayR.assign ((size_t) size, 0.0f);
 
     analyser.prepare (sr);
+    deEsser.prepare (sr);
 
     hist.assign ((size_t) analyser.frameSize(), 0.0f);
     hopBuf.assign ((size_t) hop, 0.0f);
@@ -78,6 +79,9 @@ void BreathEngine::reset()
     std::fill (delayL.begin(), delayL.end(), 0.0f);
     std::fill (delayR.begin(), delayR.end(), 0.0f);
 
+    deEsser.reset();
+    inhaleMix = 1.0f;
+    exhaleGain = 1.0f;
     writePos = 0;
     hopFill = 0;
     hopsSinceFft = 0;
@@ -190,7 +194,7 @@ void BreathEngine::process (float* left, float* right, int numSamples,
             const float shownLevel = levelRing[(size_t) ((levelRingIndex - lookaheadHops + ringSize)
                                                           % ringSize)];
 
-            pushDisplay (shownLevel, gainAt (std::max (0LL, outPos)));
+            pushDisplay (shownLevel, bypass ? 1.0f : 1.0f + inhaleMix * (gainAt (std::max (0LL, outPos)) - 1.0f));
         }
 
         const long long q = p - lookahead;
@@ -202,8 +206,13 @@ void BreathEngine::process (float* left, float* right, int numSamples,
         {
             dryL = delayL[(size_t) (q & delayMask)];
             dryR = delayR[(size_t) (q & delayMask)];
-            g = bypass ? 1.0f : gainAt (q);
+            g = gainAt (q);
         }
+
+        inhaleMix += ((s.inhaleEnabled ? 1.0f : 0.0f) - inhaleMix) * monCoef;
+        g = 1.0f + inhaleMix * (g - 1.0f);
+        float wetL = dryL * g, wetR = dryR * g;
+        deEsser.process (wetL, wetR, s.exhaleEnabled, s.exhaleReductionDb);
 
         monResult   += (resultTarget   - monResult)   * monCoef;
         monRemoved  += (removedTarget  - monRemoved)  * monCoef;
@@ -212,15 +221,14 @@ void BreathEngine::process (float* left, float* right, int numSamples,
         const float weightSum = monResult + monRemoved + monOriginal;
         const float norm = weightSum > 1.0e-5f ? 1.0f / weightSum : 1.0f;
 
-        const float mix = g * monResult + (1.0f - g) * monRemoved + monOriginal;
-
-        left[i]  = dryL * mix * norm;
-        right[i] = dryR * mix * norm;
+        left[i] = (wetL * monResult + (dryL - wetL) * monRemoved + dryL * monOriginal) * norm;
+        right[i] = (wetR * monResult + (dryR - wetR) * monRemoved + dryR * monOriginal) * norm;
 
         inPeak = std::max (inPeak, std::max (std::abs (inL), std::abs (inR)));
         outPeak = std::max (outPeak, std::max (std::abs (left[i]), std::abs (right[i])));
     }
 
+    exhaleGain.store (bypass ? 1.0f : deEsser.gain(), std::memory_order_relaxed);
     const float decay = (float) std::exp (-(double) numSamples / (0.25 * sr));
 
     inMeter.store (std::max (inPeak, inMeter.load (std::memory_order_relaxed) * decay),
@@ -288,7 +296,7 @@ void BreathEngine::processHop (const BreathSettings& s)
 
     const float score = scoreFor (levelDb, feat, recentPeakDb);
 
-    const bool breathLike = active
+    const bool breathLike = s.inhaleEnabled && active
                             && feat.valid
                             && ! voicedFor (feat)
                             && score >= threshold

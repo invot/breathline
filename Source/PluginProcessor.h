@@ -48,6 +48,7 @@ public:
     juce::AudioProcessorValueTreeState apvts;
 
     // ---- editor helpers -------------------------------------------------
+    float deEssGain() const { return engine.deEssGain(); }
     float inputMeter() const  { return engine.inputLevel(); }
     float outputMeter() const { return engine.outputLevel(); }
     int breathCount() const   { return engine.breathCount(); }

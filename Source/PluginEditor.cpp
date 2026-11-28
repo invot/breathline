@@ -18,6 +18,8 @@ BreathlineEditor::BreathlineEditor (BreathlineProcessor& p)
                   "Fade at each end, so the level never steps."),
       gapsTile (p.apvts, Param::GapsOnly, ui::pal::amber,
                 "Only count a breath that follows a gap of silence."),
+      deEssTile (p.apvts, Param::ExhaleReduction, ui::pal::purple,
+                 "Maximum high-frequency reduction on sibilants."),
       monitorSwitch (p.apvts, Param::Listen)
 {
     setLookAndFeel (&lookAndFeel);
@@ -27,6 +29,20 @@ BreathlineEditor::BreathlineEditor (BreathlineProcessor& p)
     addAndMakeVisible (toleranceTile);
     addAndMakeVisible (smoothTile);
     addAndMakeVisible (gapsTile);
+    addAndMakeVisible (deEssTile);
+    addAndMakeVisible (inhaleButton);
+    addAndMakeVisible (exhaleButton);
+    for (auto* button : { &inhaleButton, &exhaleButton })
+    {
+        button->setClickingTogglesState (true);
+        button->setColour (juce::TextButton::buttonOnColourId, ui::pal::teal);
+    }
+    inhaleButton.setTooltip ("Enable or disable inhale reduction independently of Exhale.");
+    exhaleButton.setTooltip ("Enable or disable Exhale: a stereo-linked de-esser for harsh sibilants.");
+    inhaleAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+        p.apvts, paramId (Param::InhaleEnabled), inhaleButton);
+    exhaleAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+        p.apvts, paramId (Param::ExhaleEnabled), exhaleButton);
     addAndMakeVisible (graph);
     addAndMakeVisible (meter);
     addAndMakeVisible (monitorSwitch);
@@ -46,6 +62,7 @@ BreathlineEditor::BreathlineEditor (BreathlineProcessor& p)
     setSize (1120, 660);
 
     refreshLatencyText();
+    timerCallback();
     startTimerHz (30);
 }
 
@@ -75,6 +92,18 @@ void BreathlineEditor::refreshLatencyText()
 
 void BreathlineEditor::timerCallback()
 {
+    const bool inhaleOn = inhaleButton.getToggleState();
+    const bool exhaleOn = exhaleButton.getToggleState();
+    inhaleButton.setButtonText (inhaleOn ? "INHALE ON" : "INHALE OFF");
+    exhaleButton.setButtonText (exhaleOn ? "EXHALE ON" : "EXHALE OFF");
+    juce::Component* const inhaleTiles[] = { &reductionTile, &toleranceTile, &smoothTile, &gapsTile };
+    for (auto* tile : inhaleTiles)
+    {
+        tile->setEnabled (inhaleOn);
+        tile->setAlpha (inhaleOn ? 1.0f : 0.45f);
+    }
+    deEssTile.setEnabled (exhaleOn);
+    deEssTile.setAlpha (exhaleOn ? 1.0f : 0.45f);
     DisplayPoint point;
     bool added = false;
     float lowestGain = 1.0f;
@@ -88,7 +117,7 @@ void BreathlineEditor::timerCallback()
 
     // Gain reduction for the header: the deepest cut heard since the last tick,
     // held briefly and released over about a quarter second.
-    const float tickDb = juce::Decibels::gainToDecibels (lowestGain, -60.0f);
+    const float tickDb = juce::Decibels::gainToDecibels (std::min (lowestGain, processor.deEssGain()), -60.0f);
     shownReductionDb = std::min (tickDb, shownReductionDb * 0.85f);
 
     if (shownReductionDb > -0.05f)
@@ -130,7 +159,7 @@ void BreathlineEditor::paint (juce::Graphics& g)
 
     g.setColour (ui::pal::dim);
     g.setFont (ui::uiFont (11.0f));
-    g.drawFittedText (juce::String ("inhale control") + ui::sep() + latencyText,
+    g.drawFittedText (juce::String ("inhale + exhale") + ui::sep() + latencyText,
                       subX, (int) logo.getY() + 18, subW, 14,
                       juce::Justification::centredLeft, 1, 0.9f);
 }
@@ -144,16 +173,20 @@ void BreathlineEditor::resized()
     b.removeFromTop (12);
     b.removeFromBottom (14);
 
+    auto stages = b.removeFromTop (30);
+    b.removeFromTop (6);
     auto tiles = b.removeFromTop (juce::jlimit (168, 196, b.getHeight() / 2));
     b.removeFromTop (12);
     graph.setBounds (b);
 
     {
         const int gap = 10;
-        const int w = (tiles.getWidth() - gap * 3) / 4;
+        const int w = (tiles.getWidth() - gap * 4) / 5;
+        inhaleButton.setBounds (stages.withWidth (132));
+        exhaleButton.setBounds (stages.withTrimmedLeft (4 * (w + gap)).withWidth (w));
         auto row = tiles;
 
-        juce::Component* const tileRow[] = { &reductionTile, &toleranceTile, &smoothTile, &gapsTile };
+        juce::Component* const tileRow[] = { &reductionTile, &toleranceTile, &smoothTile, &gapsTile, &deEssTile };
 
         for (auto* tile : tileRow)
         {

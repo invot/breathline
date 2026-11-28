@@ -38,7 +38,7 @@ if (EXISTS "${BL_JUCE_DIR}/CMakeLists.txt")
         PLUGIN_MANUFACTURER_CODE  Cdbx
         PLUGIN_CODE               Brth
         PRODUCT_NAME              "breathline"
-        DESCRIPTION               "Find and fade the inhales in a vocal, and hear exactly what was taken out"
+        DESCRIPTION "Inhale reduction and stereo-linked de-essing for vocals"
         IS_SYNTH                  FALSE
         NEEDS_MIDI_INPUT          FALSE
         NEEDS_MIDI_OUTPUT         FALSE

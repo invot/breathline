@@ -13,6 +13,9 @@ enum class Param : int
     Smooth,
     GapsOnly,
     Listen,
+    InhaleEnabled,
+    ExhaleEnabled,
+    ExhaleReduction,
     Count
 };
 

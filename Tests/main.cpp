@@ -4,6 +4,7 @@
 // an attached "s", a word-initial "s" after a gap, and steady room hiss.
 
 #include "core/BreathEngine.h"
+#include "DeEsserChecks.h"
 
 #include <algorithm>
 #include <cmath>
@@ -164,7 +165,7 @@ namespace
     };
 
     Result run (const Signal& sig, float tolerance, bool gapsOnly = true,
-                bl::MonitorMode monitor = bl::MonitorMode::result, bool bypass = false)
+                bl::MonitorMode monitor = bl::MonitorMode::result, bool bypass = false, bool inhale = true, bool exhale = false)
     {
         bl::BreathEngine engine;
         engine.prepare (kSr, 512);
@@ -176,6 +177,8 @@ namespace
         std::vector<float> l (sig.l), r (sig.r);
 
         bl::BreathSettings settings;
+        settings.inhaleEnabled = inhale;
+        settings.exhaleEnabled = exhale;
         settings.reductionDb = -15.0f;
         settings.tolerance = tolerance;
         settings.smoothMs = 30.0f;
@@ -318,7 +321,43 @@ namespace
 
 int main()
 {
+    failures += runDeEsserChecks();
     const auto take = buildTake();
+    {
+        const auto off = run (take, 0.58f, true, bl::MonitorMode::result, false, false, false);
+        check (maxDifference (off.out, take.l, 0.5, 11.0, off.latency) < 1.0e-6f,
+               "both stages disabled preserve the delayed input");
+        check (off.breaths == 0 && off.removedSeconds == 0, "disabled Inhale does not accumulate removal statistics");
+        const auto exhale = run (take, 0.58f, true, bl::MonitorMode::result, false, false, true);
+        double inhaleDry = 0, inhaleWet = 0;
+        for (int i = take.index (0.8); i < take.index (1.0); ++i)
+        {
+            inhaleDry += (double) take.l[(size_t) i] * take.l[(size_t) i];
+            const float wet = exhale.out[(size_t) (i + exhale.latency)];
+            inhaleWet += (double) wet * wet;
+        }
+        check (inhaleWet > 0.90 * inhaleDry,
+               "Exhale alone preserves inhale energy instead of applying the Inhale volume ride");
+        check (maxDifference (exhale.out, take.l, 5.36, 5.45, exhale.latency) > 0.001f,
+               "Exhale alone attenuates an attached sibilant");
+        const auto both = run (take, 0.58f, true, bl::MonitorMode::result, false, true, true);
+        const auto gain = effectiveGain (take, both);
+        check (minGainIn (gain, 0.80, 1.05) < 0.35f,
+               "both enabled still reduce inhales");
+        const auto removed = run (take, 0.58f, true, bl::MonitorMode::removed, false, true, true);
+        const auto original = run (take, 0.58f, true, bl::MonitorMode::original, false, true, true);
+        const auto bypass = run (take, 0.58f, true, bl::MonitorMode::removed, true, true, true);
+        float error = 0.0f;
+        for (size_t i = (size_t) both.latency + 24000; i < both.out.size(); ++i)
+        {
+            const float dry = take.l[i - (size_t) both.latency];
+            error = std::max (error, std::abs (both.out[i] + removed.out[i] - dry));
+        }
+        check (error < 1.0e-6f, "combined Result plus Removed reconstruct the dry signal");
+        check (maxDifference (original.out, take.l, 0.5, 11.0, original.latency) < 1.0e-6f
+            && maxDifference (bypass.out, take.l, 0.5, 11.0, bypass.latency) < 1.0e-6f,
+               "Original and Bypass remain dry with both stages enabled");
+    }
 
     // ---- the default setting -------------------------------------------------
     {
