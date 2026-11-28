@@ -21,7 +21,7 @@ set(BL_CORE_SOURCES
 add_executable(BreathlineTests Tests/main.cpp ${BL_CORE_SOURCES})
 target_include_directories(BreathlineTests PRIVATE Source)
 
-if (NOT MSVC)
+if (MINGW)
     target_compile_options(BreathlineTests PRIVATE -Wall -Wextra -Wno-unused-parameter)
     target_link_options(BreathlineTests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
@@ -71,11 +71,15 @@ if (EXISTS "${BL_JUCE_DIR}/CMakeLists.txt")
         JUCE_REPORT_APP_USAGE=0
         JUCE_STRICT_REFCOUNTEDPOINTER=1)
 
-    set(BL_WIN_LIBS
-        wininet winmm ws2_32 ole32 oleaut32 uuid version shlwapi user32 gdi32
-        shell32 comdlg32 imm32 rstrtmgr dwmapi d2d1 d3d11 dxgi dcomp
-        windowscodecs setupapi crypt32 secur32 winhttp uxtheme oleacc propsys
-        hid shcore dbghelp comctl32 avrt ksuser)
+    # Windows system libraries. Only linked on Windows; macOS builds use the
+    # system frameworks JUCE pulls in itself.
+    if (WIN32)
+        set(BL_WIN_LIBS
+            wininet winmm ws2_32 ole32 oleaut32 uuid version shlwapi user32 gdi32
+            shell32 comdlg32 imm32 rstrtmgr dwmapi d2d1 d3d11 dxgi dcomp
+            windowscodecs setupapi crypt32 secur32 winhttp uxtheme oleacc propsys
+            hid shcore dbghelp comctl32 avrt ksuser)
+    endif()
 
     target_link_libraries(Breathline PRIVATE
         juce::juce_audio_utils
@@ -110,7 +114,7 @@ if (EXISTS "${BL_JUCE_DIR}/CMakeLists.txt")
             PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Source/platform/breathline.ico")
     endif()
 
-    if (NOT MSVC)
+    if (MINGW)
         foreach (blTarget Breathline Breathline_VST3 Breathline_Standalone)
             if (TARGET ${blTarget})
                 target_link_options(${blTarget} PRIVATE -static -static-libgcc -static-libstdc++)
@@ -152,7 +156,7 @@ if (EXISTS "${BL_JUCE_DIR}/CMakeLists.txt")
         juce::juce_recommended_warning_flags
         ${BL_WIN_LIBS})
 
-    if (NOT MSVC)
+    if (MINGW)
         target_link_options(BreathlineSmoke PRIVATE -static -static-libgcc -static-libstdc++)
     endif()
 
@@ -184,7 +188,7 @@ if (EXISTS "${BL_JUCE_DIR}/CMakeLists.txt")
         juce::juce_recommended_warning_flags
         ${BL_WIN_LIBS})
 
-    if (NOT MSVC)
+    if (MINGW)
         target_link_options(BreathlineIcon PRIVATE -static -static-libgcc -static-libstdc++)
     endif()
 
