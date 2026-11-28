@@ -1,5 +1,5 @@
-# Builds the Windows VST3 and standalone app on every push to main and publishes
-# them as the single rolling release "latest". The release sits on one tag, also
+# Builds the Windows VST3, standalone app and installer on every push to main and
+# publishes them as the single rolling release "latest". The release sits on one tag, also
 # called "latest", which is moved to the newest commit each time, so no version
 # tags pile up.
 #
@@ -107,13 +107,29 @@ jobs:
           ./build/BreathlineTests.exe
           ./build/BreathlineSmoke.exe
 
+      - name: Ensure Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*\ISCC.exe",
+                                "$env:ProgramFiles\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue |
+                  Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*\ISCC.exe",
+                                  "$env:ProgramFiles\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue |
+                    Select-Object -First 1
+          }
+          if (-not $iscc) { throw "ISCC.exe not found" }
+          "ISCC=$($iscc.FullName)" >> $env:GITHUB_ENV
+
       - name: Package
         run: |
           set -euo pipefail
           out=build/Breathline_artefacts/Release
           mkdir -p dist
-          cp "$out/Standalone/breathline.exe" dist/breathline-Standalone-Windows.exe
           (cd "$out/VST3" && 7z a -tzip -bso0 "$GITHUB_WORKSPACE/dist/breathline-VST3-Windows.zip" breathline.vst3)
+          iscc="$(cygpath -u "$ISCC")"
+          "$iscc" installer/breathline.iss
           ls -la dist
 
       - name: Publish the "latest" release
@@ -125,8 +141,8 @@ jobs:
           {
             echo "Built automatically from \`$short\` on \`main\`: $(git log -1 --format=%s)"
             echo
-            echo "- **breathline-VST3-Windows.zip**: unzip and copy \`breathline.vst3\` to \`C:\\Program Files\\Common Files\\VST3\\\`, then rescan in your DAW."
-            echo "- **breathline-Standalone-Windows.exe**: the standalone app; runs without a DAW."
+            echo "- **breathline-Setup-Windows.exe**: installs the standalone app and \`breathline.vst3\` into \`C:\\Program Files\\Common Files\\VST3\`."
+            echo "- **breathline-VST3-Windows.zip**: the VST3 bundle on its own; unzip into \`C:\\Program Files\\Common Files\\VST3\`, then rescan in your DAW."
             echo
             echo "This release is replaced on every push to \`main\`."
           } > notes.md
@@ -139,5 +155,5 @@ jobs:
             --title "latest" \
             --notes-file notes.md \
             --latest \
-            dist/breathline-Standalone-Windows.exe \
+            dist/breathline-Setup-Windows.exe \
             dist/breathline-VST3-Windows.zip
