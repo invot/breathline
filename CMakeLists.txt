@@ -51,7 +51,7 @@ if (EXISTS "${BL_JUCE_DIR}/CMakeLists.txt")
         IS_MIDI_EFFECT            FALSE
         EDITOR_WANTS_KEYBOARD_FOCUS FALSE
         COPY_PLUGIN_AFTER_BUILD   FALSE
-        FORMATS                   VST3 Standalone
+        FORMATS                   VST3 AU Standalone
         VST3_CATEGORIES           "Fx")
 
     target_sources(Breathline PRIVATE

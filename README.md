@@ -11,7 +11,7 @@ existing sessions. Stage switches and amounts are automatable and saved with the
 
 ![breathline, listening to the result](docs/screenshots/breathline.png)
 
-Built with JUCE 8.0.6, VST3 and standalone for Windows and macOS.
+Built with JUCE 8.0.6. VST3 and standalone for Windows and macOS, plus Audio Unit for macOS.
 
 ## The interface
 
@@ -114,59 +114,37 @@ build/Breathline_artefacts/Release/Standalone/breathline.exe
 
 ### macOS
 
-`build-macos.sh` builds universal Apple Silicon + Intel VST3 and standalone
-bundles for macOS 11 or newer with Apple Clang. Install the Xcode Command Line
-Tools and CMake 3.22 or later, then fetch the same JUCE version the Windows
-build uses:
+Download `breathline-macOS.zip` for macOS 11 or later on Apple Silicon or Intel.
+It contains the VST3, Audio Unit, and standalone app. The bundles are ad-hoc
+signed. [Latest release](https://github.com/invot/breathline/releases/latest)
 
-```bash
-xcode-select --install   # if the developer tools are not installed yet
-brew install cmake
+- For Logic Pro and GarageBand, copy the complete `breathline.component` to
+  `~/Library/Audio/Plug-Ins/Components/`, then reopen the host. To validate the
+  installed Audio Unit in Terminal, run `auval -v aufx Brth Cdbx`.
+- For VST3 hosts, copy `breathline.vst3` to `~/Library/Audio/Plug-Ins/VST3/` and rescan.
+- To run the standalone app, open `breathline.app` or copy it to `/Applications`.
+
+To build locally, install the Xcode Command Line Tools (`xcode-select --install`),
+CMake 3.22 or later, and JUCE 8.0.6. Set `BL_JUCE_DIR` to an existing JUCE
+checkout or use `.tools/JUCE-8.0.6`.
+
+```sh
 git clone --depth 1 --branch 8.0.6 https://github.com/juce-framework/JUCE.git .tools/JUCE-8.0.6
-bash ./build-macos.sh          # build the VST3 and standalone
-bash ./build-macos.sh tests    # build and run the headless DSP checks
-bash ./build-macos.sh smoke    # build and run the checks and screenshots
-bash ./build-macos.sh clean    # remove build-macos/ before building
 ```
 
-The script builds into `build-macos/`, so a Windows build tree in `build/` is
-left alone. Outputs:
-
-```text
-build-macos/Breathline_artefacts/Release/VST3/breathline.vst3
-build-macos/Breathline_artefacts/Release/Standalone/breathline.app
+```sh
+bash build-macos.sh build       # build and package all three formats
+bash build-macos.sh tests       # run the headless checks; JUCE is optional
+bash build-macos.sh smoke       # run the editor checks and render screenshots
+bash build-macos.sh clean build # remove the macOS build tree before building
 ```
 
-`build-macos.sh tests` runs without JUCE; `build` and `smoke` need it. Set
-`BL_JUCE_DIR=/path/to/JUCE` to use another checkout; without it the script
-tries `.tools/JUCE-8.0.6` and then the sibling
-`../SightLine/.tools/JUCE-8.0.6`. Set `BL_MACOS_ARCHITECTURES=arm64` (or
-`x86_64`) for a single architecture, `JOBS=4` to limit build parallelism, or
-`MACOSX_DEPLOYMENT_TARGET` for a different minimum macOS version:
-
-```bash
-BL_JUCE_DIR="$HOME/JUCE" BL_MACOS_ARCHITECTURES=arm64 bash ./build-macos.sh
-```
-
-`smoke` opens the editor to draw its screenshots, so it needs a graphical macOS
-session. Copy the complete `breathline.vst3` bundle to
-`~/Library/Audio/Plug-Ins/VST3/` for a DAW to scan, and `breathline.app` to
-`/Applications` if you want it there. The script only builds locally: the
-bundles are unsigned and not notarised, so sign and notarise them with your own
-Developer ID before distributing them. The rolling GitHub release still
-contains Windows builds only.
-
-Both binaries carry the app icon. `Assets/icon.svg` is the ioline brand mark, and
-its teal (`#12d6c5`) is the interface accent (`Source/ui/Theme.h`);
-`Source/ui/Logo.h` holds the same drawing for the editor header.
-`Source/platform/breathline.ico` is rendered from it by `Tools/IconGen.cpp` at
-every Windows icon size, and `win_icon.rc` / `dll_icon.rc` embed it in the
-standalone and the VST3. `./build.sh icon` redraws the `.ico` and the
-`docs/screenshots/icon.png` preview.
-
-The build script sets the MinGW force-includes and the `SIGHTLINE_MANIFEST_RC`
-variable the vendored JUCE checkout needs; a direct CMake configure will not.
-If JUCE is elsewhere, pass `-DBL_JUCE_DIR=...`.
+The bundles are under `build-macos/Breathline_artefacts/Release/` in `VST3/`, `AU/`,
+and `Standalone/`. The script copies the Audio Unit to `dist/breathline.component`
+and writes `dist/breathline-macOS.zip`. Set `BL_MACOS_ARCHITECTURES=arm64` or
+`x86_64` for a single-architecture build. Set `JOBS` or pass a job count as the
+second argument to control build parallelism. `MACOSX_DEPLOYMENT_TARGET` defaults
+to `11.0`.
 
 ## Checks
 
